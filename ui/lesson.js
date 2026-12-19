@@ -39,7 +39,7 @@ function focusables(root) {
   return [...root.querySelectorAll('button:not([disabled]), a[href], input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])')].filter((e) => !e.closest('svg') && (e.offsetParent !== null || e === document.activeElement));
 }
 
-function mount(node, { onEscape } = {}) {
+export function mount(node, { onEscape } = {}) {
   const prev = document.activeElement;
   const back = document.createElement('div');
   back.className = 'overlay';
@@ -71,7 +71,7 @@ function mount(node, { onEscape } = {}) {
 
 /**
  * cards: [{title, body}]. Resolves 'done' | 'skip' | 'esc' | 'more'.
- * opts: {kicker, doneLabel, skipLabel, moreLabel, label}. moreLabel adds a button on every card that resolves 'more'.
+ * opts: {kicker, doneLabel, skipLabel, moreLabel, guideLabel, label}. moreLabel / guideLabel add a button on every card that resolves 'more' / 'guide'.
  */
 export function showLesson(cards, opts = {}) {
   return new Promise((resolve) => {
@@ -88,6 +88,7 @@ export function showLesson(cards, opts = {}) {
       <div class="dlg-actions">
         ${opts.skipLabel ? `<button class="btn ghost" data-a="skip">${esc(opts.skipLabel)}</button>` : ''}
         ${opts.moreLabel ? `<button class="btn ghost more" data-a="more">${esc(opts.moreLabel)}</button>` : ''}
+        ${opts.guideLabel ? `<button class="btn ghost" data-a="guide">${esc(opts.guideLabel)}</button>` : ''}
         <span class="grow"></span>
         <button class="btn" data-a="back">Back</button>
         <button class="btn primary" data-a="next"></button>
@@ -110,6 +111,7 @@ export function showLesson(cards, opts = {}) {
       else if (a === 'back') { if (i > 0) { i--; draw(); } }
       else if (a === 'skip') finish('skip');
       else if (a === 'more') finish('more');
+      else if (a === 'guide') finish('guide');
     });
     node.addEventListener('keydown', (e) => {
       if (e.key === 'ArrowRight' && i < cards.length - 1) { i++; draw(); }

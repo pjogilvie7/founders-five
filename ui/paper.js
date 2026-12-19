@@ -45,6 +45,7 @@ export function createPaper(el, ctx) {
     <div class="tabbar">
       <div class="tabs" role="tablist" aria-label="Tools"></div>
       <button class="help" aria-label="How this tool works and why it matters" title="How it works, and why it matters">?</button>
+      <button class="guide-btn" aria-label="Player’s guide: every word, tool and strategy, and what you can do right now" title="Player’s guide (pauses the clock)">Guide</button>
     </div>
     <div class="panel-wrap"><div class="panel" role="tabpanel" tabindex="-1"></div><div class="toasts" aria-live="polite"></div></div>
     <div class="ticker empty"><span class="tk-lbl">News</span><span class="tk-text">No headlines yet.</span></div>
@@ -75,8 +76,9 @@ export function createPaper(el, ctx) {
     const ids = defs.map((d) => d.id), i = ids.indexOf(active);
     if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); const n = ids[(i + (e.key === 'ArrowRight' ? 1 : ids.length - 1)) % ids.length]; select(n, true); tabEls[n].focus(); }
   });
-  const help = $('.help');
+  const help = $('.help'), guideBtn = $('.guide-btn');
   help.addEventListener('click', () => h.onLesson(active));
+  guideBtn.addEventListener('click', () => h.onGuide?.());
   // Phone: the ? lives in the header's clock row, after the speed keys, so it never floats over the board. Wider screens keep it in the tab bar.
   const phoneMq = matchMedia('(max-width:899px)');
   function dockHelp() {
@@ -84,6 +86,9 @@ export function createPaper(el, ctx) {
     const home = $('.tabbar'), clock = phoneMq.matches ? el.parentElement?.querySelector('.rail-host .transport') : null;
     const to = clock || home;
     if (help.parentElement !== to) to.appendChild(help);
+    // the Guide key: on a phone it takes the right end of the header's status row (the clock row is full); else beside the ?
+    const gTo = (phoneMq.matches && el.parentElement?.querySelector('.rail-host .rail')) || home;
+    if (guideBtn.parentElement !== gTo) gTo.appendChild(guideBtn);
   }
   dockHelp();
   phoneMq.addEventListener?.('change', dockHelp);

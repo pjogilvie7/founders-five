@@ -10,6 +10,7 @@ import { showIntro } from './ui/intro.js';
 import { showLesson, showModal, overlayOpen } from './ui/lesson.js';
 import { createRail, ACHIEVEMENTS } from './ui/rail.js';
 import { createPaper, TAB_DEFS, START_UNLOCKED } from './ui/paper.js';
+import { TOOL_SECTION } from './ui/guide-content.js';
 
 const $screen = document.getElementById('screen');
 const $foot = document.getElementById('foot-date');
@@ -103,7 +104,7 @@ async function route(r) {
     case 'watch': dispose = await startGame({ cardId: 'spcx', seat: 'engineer', watch: true }, my); break;
     case 'score': dispose = await renderScore(my); break;
     case 'code': dispose = await renderCodeRoute(r.code, my); break;
-    case 'page': dispose = await renderPageRoute(r.page, my); break;
+    case 'page': dispose = await renderPageRoute(r.page, my, r.section); break;
   }
 }
 
@@ -123,9 +124,14 @@ function nextBlindId() {
   return blinds[n % blinds.length].id;
 }
 
-async function renderPageRoute(name, my) {
+async function renderPageRoute(name, my, section) {
   $screen.innerHTML = `<div class="page-wrap"><nav class="page-nav"><a href="#/">‹ Founder’s Five</a></nav><div class="page-body"><p class="loading-line" role="status">Loading…</p></div></div>`;
   const body = $screen.querySelector('.page-body');
+  if (name === 'guide') {
+    try { const m = await import('./ui/guide.js'); if (my !== gen) return null; m.renderGuidePage(body, { section }); }
+    catch (e) { console.warn(e); body.innerHTML = `<p class="loading-line">The guide could not load.</p>`; }
+    return null;
+  }
   try {
     const m = await import('./ui/pages.js');
     if (my !== gen) return null;
@@ -256,7 +262,7 @@ async function startGame({ cardId, seat, watch }, my) {
   const api = {
     act: (a) => doAct(a), canDo: (t, p) => g.engine.canDo(g.state, t, p),
     pause: () => { g.userPaused = true; refresh(); }, resume: () => { g.userPaused = false; refresh(); },
-    openLesson: (id) => openLesson(id), history: () => g.state.history || [], card: () => g.card, state: () => g.state, watch,
+    openLesson: (id) => openLesson(id), openGuide: (sec) => openGuideInGame(sec), history: () => g.state.history || [], card: () => g.card, state: () => g.state, watch,
     events: () => g.eventLog,
   };
   g.api = api;
@@ -264,7 +270,7 @@ async function startGame({ cardId, seat, watch }, my) {
     onPause: togglePause, onSpeed: (s) => { g.speed = s; refresh(); }, onMode: (m) => { g.mode = m; refresh(); },
   });
   g.paper = createPaper($screen.querySelector('.paper-host'), {
-    api, mods, h: { onLesson: openLesson, onChoice: onMarginChoice, onContinue: continueNotices },
+    api, mods, h: { onLesson: openLesson, onGuide: (sec) => openGuideInGame(sec), onChoice: onMarginChoice, onContinue: continueNotices },
   });
 
   // Space belongs to the clock (or to a shown notice) only when focus is on the page body or plain content. On a button, tab,
@@ -330,14 +336,14 @@ function pauseAfterPopup(g) { if (g && !g.watch) g.userPaused = true; }
 // off), then the release / notice card, then ONE lesson for every tool that card unlocked (the release is the cause, the
 // lesson the consequence). Whatever is waiting stays out of the DOM until its turn, so no card is ever drawn behind another.
 function interruptBlocked(g) {
-  return g.holds.has('margin') || g.holds.has('lesson-ref') || g.choiceBusy || g.choiceQueue.length > 0 || overlayOpen();
+  return g.holds.has('margin') || g.holds.has('lesson-ref') || g.holds.has('guide') || g.choiceBusy || g.choiceQueue.length > 0 || overlayOpen();
 }
 function shownNotices() { return G && !interruptBlocked(G) ? G.notices : []; }
 function continueNotices() { if (!G || !shownNotices().length) return; G.notices = []; G.holds.delete('notice'); pauseAfterPopup(G); refresh(); }
 function pumpChoices() {
   const g = G;
   if (!g || g.dead || g.choiceBusy || !g.choiceQueue.length) return;
-  if (g.holds.has('intro') || g.holds.has('margin') || g.holds.has('lesson-ref') || g.lessonBusy || overlayOpen()) return;
+  if (g.holds.has('intro') || g.holds.has('margin') || g.holds.has('lesson-ref') || g.holds.has('guide') || g.lessonBusy || overlayOpen()) return;
   g.choiceBusy = true;
   const ev = g.choiceQueue.shift();
   queueMicrotask(() => openChoice(ev));
@@ -410,12 +416,46 @@ function openLesson(id) {
   const name = g.paper.label(id), deeper = g.paper.deeper(id);
   // How it works first; "Why it matters" opens the deeper deck (impacts, costs, a worked example) only if the player asks.
   (async () => {
-    let r = await showLesson(cards, { kicker: name, label: name + ' lesson', moreLabel: deeper.length ? 'Why it matters' : '' });
-    if (r === 'more' && !g.dead) await showLesson(deeper, { kicker: `${name}: why it matters`, label: `${name}: why it matters`, doneLabel: 'Done' });
+    // "Full guide" on either deck opens the Player's Guide at this tool's section, once the lesson has closed.
+    let r = await showLesson(cards, { kicker: name, label: name + ' lesson', moreLabel: deeper.length ? 'Why it matters' : '', guideLabel: 'Full guide' });
+    if (r === 'more' && !g.dead) r = await showLesson(deeper, { kicker: `${name}: why it matters`, label: `${name}: why it matters`, doneLabel: 'Done', guideLabel: 'Full guide' });
     if (g.dead) return;
-    g.holds.delete('lesson-ref'); pauseAfterPopup(g); refresh(); restoreFocus(prev);
+    g.holds.delete('lesson-ref');
+    if (r === 'guide') { openGuideInGame(TOOL_SECTION[id]); return; }
+    pauseAfterPopup(g); refresh(); restoreFocus(prev);
   })();
 }
+// The Player's Guide over a running game. It holds the clock like a lesson; every other interrupt waits (overlayOpen()).
+// Opens on "Right now", the live position with the engine's own reasons, unless a section is asked for.
+function guideLive() {
+  const g = G; if (!g) return null;
+  const snap = g.engine.snapshot(g.state);
+  // the engine's own rule (sim.js houseIdx): the first trading day on or after the first trade plus 18 months, five-year cards only
+  const houseOn = !g.card.live && guideCal ? (g.dctx.dates.find((x) => x >= guideCal.addMonths(g.first, 18)) || null) : null;
+  return { snap, label: (d) => dateLabel(g.dctx, d), seat: g.seat, cardLabel: g.card.blind ? g.entry.label : (g.card.name || g.entry.label), watch: g.watch, houseOn, houseDone: !!(g.state.flags && g.state.flags.houseDone) };
+}
+let guideBusy = false, guideCal = null;
+async function openGuideInGame(section) {
+  const g = G; if (!g || g.dead || guideBusy || overlayOpen()) return;
+  guideBusy = true; g.holds.add('guide'); refresh();
+  const prev = document.activeElement;
+  try {
+    const [m, cal] = await Promise.all([import('./ui/guide.js'), import('./engine/calendar.js')]);
+    guideCal = cal;
+    if (!g.dead) await m.openGuide({ section, live: guideLive });
+  }
+  catch (e) { console.warn('guide failed', e); }
+  guideBusy = false;
+  if (g.dead) return;
+  g.holds.delete('guide'); pauseAfterPopup(g); refresh(); restoreFocus(prev);
+}
+// The footer's guide link during a game opens the overlay: following the link would leave the game and end the run.
+document.addEventListener('click', (e) => {
+  const a = e.target.closest && e.target.closest('a[href^="#/guide"]');
+  if (!a || !G || G.dead || G.over) return;
+  e.preventDefault(); openGuideInGame();
+});
+
 // Every tool unlocked together (the first release opens three) is walked through in ONE dialog, each card titled with its tool.
 async function runLessons() {
   const g = G; if (!g || g.lessonBusy || g.dead || g.holds.has('intro') || overlayOpen()) return;
@@ -426,7 +466,7 @@ async function runLessons() {
   // Several tools at once: the first card of each, then a pointer to the full lessons (15 cards in a row was a wall).
   const cards = ids.length > 1
     ? [...ids.map((id) => { const c = g.paper.lesson(id)[0]; return { ...c, title: `${g.paper.label(id)}: ${c.title}` }; }),
-      { title: 'The full lessons', body: 'The ? button beside the tabs opens each tool’s full lesson, with a “Why it matters” section on what it does to your wealth and what it costs.' }]
+      { title: 'The full lessons', body: 'The ? button beside the tabs opens each tool’s full lesson, with a “Why it matters” section on what it does to your wealth and what it costs. The Guide button opens the player’s guide: every word, tool, popup and strategy, and what you can do right now.' }]
     : g.paper.lesson(ids[0]);
   const names = ids.map((id) => g.paper.label(id));
   const deeper = ids.length === 1 ? g.paper.deeper(ids[0]) : [];
@@ -443,7 +483,7 @@ async function runLessons() {
 function pumpLessons() {
   const g = G;
   if (!g || g.dead || g.lessonBusy || !g.lessonQueue.length) return;
-  if (g.holds.has('intro') || g.holds.has('margin') || g.holds.has('lesson-ref') || g.holds.has('notice') || g.notices.length || g.choiceBusy || g.choiceQueue.length || overlayOpen()) return;
+  if (g.holds.has('intro') || g.holds.has('margin') || g.holds.has('lesson-ref') || g.holds.has('guide') || g.holds.has('notice') || g.notices.length || g.choiceBusy || g.choiceQueue.length || overlayOpen()) return;
   queueMicrotask(runLessons);
 }
 function unlockTool(id, lesson = true) {

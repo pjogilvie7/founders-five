@@ -60,7 +60,8 @@ export function renderTitle(el, ctx) {
               <button class="btn quiet watch" data-a="watch" ${ready ? '' : 'disabled'}>Watch a finished run</button>
               <button class="btn quiet" data-a="blind" ${blindAvailable ? '' : 'disabled title="Blind cards arrive with the next data update."'}>Deal a blind IPO</button>
             </div>
-          </div>`}
+          </div>
+          <p class="t-guide">New to this? <a href="#/guide">Read the player’s guide</a>: every word, tool and strategy explained.</p>`}
           <p class="strip${ready ? '' : ' loading'}" id="t-strip" role="status">${
             ready ? `Prices through ${fullDate(meta.asOf)} close · updated nightly · SpaceX card: ${meta.spcxTradingDays} trading days`
             : boot.status === 'error' ? '' : 'Loading prices…'}</p>

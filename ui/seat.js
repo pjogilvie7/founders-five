@@ -105,6 +105,7 @@ export async function renderSeat(el, ctx) {
           </article>`;
         }).join('')}
       </div>
+      <p class="seat-guide">Not sure which seat? <a href="#/guide/seats">The guide compares them</a>, and explains every rule and tool before you start.</p>
     </section>`;
   el.addEventListener('click', (e) => {
     const pick = (seat) => ctx.onPick(seat === 'founder' && checks.founder.elsewhere ? ctx.nextBlind() : entry.id, seat);
