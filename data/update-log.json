@@ -1,5 +1,11 @@
 [
   {
+    "run": "2026-12-23T03:28:05.996Z",
+    "ok": false,
+    "changed": ["DGS1MO","DGS1","SOFR"],
+    "error": "cboe: HTTP 403 for https://cdn.cboe.com/api/global/delayed_quotes/options/SPCX.json"
+  },
+  {
     "run": "2026-12-22T04:01:42.708Z",
     "ok": false,
     "changed": ["SPY +2 days","SPY rebased x0.996750 (dividend)","DGS1MO","DGS1","SOFR","SPCX +2 days"],
