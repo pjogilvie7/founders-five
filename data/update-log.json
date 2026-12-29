@@ -1,5 +1,11 @@
 [
   {
+    "run": "2026-12-29T04:47:29.506Z",
+    "ok": false,
+    "changed": ["SPY +1 day","DGS1MO","DGS1","SOFR","SPCX +1 day"],
+    "error": "cboe: HTTP 403 for https://cdn.cboe.com/api/global/delayed_quotes/options/SPCX.json"
+  },
+  {
     "run": "2026-12-26T03:13:21.820Z",
     "ok": false,
     "changed": [],
